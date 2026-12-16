@@ -1,0 +1,48 @@
+====================================================================
+  TECHMONSTER // AUDITOR DE BIOS & HARDWARE - INSTRUCCIONES DE USO
+====================================================================
+
+QUE ES ESTA HERRAMIENTA:
+  Check-HardwareLimits.ps1 es un unico script 100 % de SOLO LECTURA
+  para Windows 10 y Windows 11. No modifica el Registro ni cambia
+  configuraciones del sistema. Consulta en tiempo real tus sensores
+  y datos CIM/WMI, y guarda "bios_baseline.json" en la misma carpeta
+  para comparar tu PC antes y despues de configurar la BIOS.
+
+CONTENIDO DEL PAQUETE:
+  - Check-HardwareLimits.ps1 : Script principal con menu interactivo.
+  - README.md                : Documentacion resumida para GitHub.
+  - INSTRUCCIONES.txt        : Esta guia rapida de uso.
+
+OPCIONES DEL MENU INTERACTIVO (Flechas Arriba/Abajo + ENTER o 1/2/3):
+
+  [1] ANTES DE LA BIOS (Diagnostico + Baseline)
+      - Audita RAM (MHz activos vs nominales, Single/Dual Channel).
+      - Audita GPU y rango PCI VRAM (detecta bloqueo a 256 MB).
+      - Audita modo de arranque (UEFI vs CSM/Legacy).
+      - Audita CPU (marca Intel/AMD, reloj en vivo y plan de energia).
+      - Te indica los ajustes exactos en BIOS (Supr / F2):
+          * Intel: XMP + Turbo Power Limits (sin tocar voltajes).
+          * AMD  : EXPO/DOCP + PBO (sin tocar voltajes).
+          * GPU  : Apagar CSM -> Above 4G Decoding -> Resizable BAR/SAM.
+      - Guarda "bios_baseline.json" antes de reiniciar.
+
+  [2] DESPUES DE LA BIOS (Comparativa ANTES vs. DESPUES)
+      - Tras guardar en BIOS con F10 y volver a Windows, ejecuta [2].
+      - Resalta en verde todo lo que subio o se desbloqueo.
+
+  [3] MONITOR EN VIVO (Lectura en tiempo real)
+      - Muestra cada segundo el reloj activo del CPU en MHz, % de uso,
+        RAM, plan de energia, UEFI y estado de Resizable BAR.
+
+COMO EJECUTARLO:
+  1. Descomprime todos los archivos del ZIP en una misma carpeta.
+  2. Haz clic derecho sobre "Check-HardwareLimits.ps1" y selecciona
+     "Ejecutar con PowerShell".
+
+SI WINDOWS BLOQUEA LA EJECUCION DEL SCRIPT:
+  Abre PowerShell en la carpeta donde descomprimiste el ZIP y ejecuta:
+
+    Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+    .\Check-HardwareLimits.ps1
+====================================================================
