@@ -1,0 +1,62 @@
+name: Release CheckHardwareLimits ZIP
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Ensure Windows-friendly encoding and line endings
+        run: |
+          python3 - <<'EOF'
+          from pathlib import Path
+
+          ps1 = Path("Check-HardwareLimits.ps1")
+          text = ps1.read_text(encoding="utf-8-sig").replace("\r\n", "\n").replace("\n", "\r\n")
+          ps1.write_bytes(b"\xef\xbb\xbf" + text.encode("utf-8"))
+
+          for name in ("Ejecutar-CheckHardwareLimits.bat", "INSTRUCCIONES.txt"):
+              p = Path(name)
+              t = p.read_text(encoding="utf-8-sig").replace("\r\n", "\n").replace("\n", "\r\n")
+              p.write_bytes(t.encode("utf-8"))
+          EOF
+
+      - name: Build CheckHardwareLimits.zip
+        run: |
+          zip -9 CheckHardwareLimits.zip \
+            Check-HardwareLimits.ps1 \
+            Ejecutar-CheckHardwareLimits.bat \
+            INSTRUCCIONES.txt \
+            README.md
+
+      - name: Publish GitHub Release v1.0.1
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.1
+          name: "CheckHardwareLimits v1.0.1"
+          make_latest: true
+          body: |
+            Auditor interactivo de BIOS y hardware 100% de solo lectura para Windows 10/11.
+
+            Novedades en v1.0.1:
+            - Nuevo lanzador `Ejecutar-CheckHardwareLimits.bat` con `-ExecutionPolicy Bypass` y elevacion UAC limpia (soluciona el bloqueo de scripts descargados en Windows).
+            - Correccion en deteccion de Resizable BAR / SAM (lectura exacta via `nvidia-smi` y umbral `>= 512 MB` para evitar falsos positivos con ventanas MMIO de 288 MB).
+            - Manejo seguro de errores en consola para que la ventana no se cierre sin mostrar mensajes.
+
+            Contenido de CheckHardwareLimits.zip:
+            - Ejecutar-CheckHardwareLimits.bat (lanzador recomendado, doble clic)
+            - Check-HardwareLimits.ps1
+            - INSTRUCCIONES.txt
+            - README.md
+          files: CheckHardwareLimits.zip
+          draft: false
+          prerelease: false
