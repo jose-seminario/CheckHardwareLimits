@@ -10,9 +10,10 @@ QUE ES ESTA HERRAMIENTA:
   para comparar tu PC antes y despues de configurar la BIOS.
 
 CONTENIDO DEL PAQUETE:
-  - Check-HardwareLimits.ps1 : Script principal con menu interactivo.
-  - README.md                : Documentacion resumida para GitHub.
-  - INSTRUCCIONES.txt        : Esta guia rapida de uso.
+  - Ejecutar-CheckHardwareLimits.bat : Lanzador recomendado (doble clic).
+  - Check-HardwareLimits.ps1       : Script principal con menu interactivo.
+  - README.md                      : Documentacion resumida para GitHub.
+  - INSTRUCCIONES.txt              : Esta guia rapida de uso.
 
 OPCIONES DEL MENU INTERACTIVO (Flechas Arriba/Abajo + ENTER o 1/2/3):
 
@@ -36,13 +37,12 @@ OPCIONES DEL MENU INTERACTIVO (Flechas Arriba/Abajo + ENTER o 1/2/3):
         RAM, plan de energia, UEFI y estado de Resizable BAR.
 
 COMO EJECUTARLO:
-  1. Descomprime todos los archivos del ZIP en una misma carpeta.
-  2. Haz clic derecho sobre "Check-HardwareLimits.ps1" y selecciona
-     "Ejecutar con PowerShell".
+  1. Extrae todos los archivos del ZIP en una misma carpeta.
+  2. Haz doble clic en "Ejecutar-CheckHardwareLimits.bat" y acepta
+     el aviso de Windows (UAC) si aparece.
 
-SI WINDOWS BLOQUEA LA EJECUCION DEL SCRIPT:
+ALTERNATIVA MANUAL EN POWERSHELL:
   Abre PowerShell en la carpeta donde descomprimiste el ZIP y ejecuta:
 
-    Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-    .\Check-HardwareLimits.ps1
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\Check-HardwareLimits.ps1
 ====================================================================

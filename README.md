@@ -5,7 +5,7 @@ Auditor interactivo de hardware y BIOS **100 % de solo lectura** para **Windows 
 ## Seguridad y privacidad
 
 - **Cero modificaciones al sistema**: no edita el Registro de Windows, no instala dependencias ni cambia configuraciones.
-- **Solo lectura en tiempo real (CIM/WMI)**: consulta directamente sensores y propiedades de Windows (`Get-CimInstance` y `powercfg /getactivescheme`).
+- **Solo lectura en tiempo real (CIM/WMI)**: consulta directamente sensores y propiedades de Windows (`Get-CimInstance`, `powercfg /getactivescheme` y lectura pasiva `nvidia-smi -q` si está disponible).
 - **Baseline local**: genera únicamente `bios_baseline.json` en la misma carpeta del script para comparar el antes y el después.
 
 ## Qué audita (alineado al flujo BIOS completo)
@@ -13,7 +13,7 @@ Auditor interactivo de hardware y BIOS **100 % de solo lectura** para **Windows 
 | Componente | Qué verifica en tiempo real | Alerta / Recomendación BIOS (`Supr` o `F2`) |
 | :--- | :--- | :--- |
 | **Memoria RAM** | `ConfiguredClockSpeed` vs. `Speed`, capacidad y módulos (Single/Dual/Quad Channel) | Alerta `[LIMITADO]` si es **DDR4 ≤ 2400 MHz** o **DDR5 ≤ 4800 MHz**, o Single Channel. Sugiere **XMP** (Intel) o **EXPO / DOCP** (AMD) sin tocar voltajes. |
-| **GPU, CSM y VRAM PCI** | GPU dedicada, firmware (`UEFI` vs. `Legacy / CSM`) y bloque de memoria PCI | Detecta si el bloque VRAM PCI está capado a **≤ 256 MB**. Indica: apagar **CSM** -> encender **Above 4G Decoding** -> activar **Resizable BAR / SAM**. |
+| **GPU, CSM y VRAM PCI** | GPU dedicada, firmware (`UEFI` vs. `Legacy / CSM`) y bloque BAR1 / PCI VRAM | Detecta si el bloque VRAM PCI está capado a **256 MB** (sin falso positivo por ventanas combinadas). Indica: apagar **CSM** -> encender **Above 4G Decoding** -> activar **Resizable BAR / SAM**. |
 | **CPU y Energía** | Marca (Intel/AMD), reloj efectivo en tiempo real, reloj base y plan de energía | Sugiere **Turbo Power Limits** (Intel) o **PBO** (AMD) sin tocar voltajes, y avisa si Windows está en **Economizador**. |
 
 ## Opciones del menú interactivo
@@ -26,12 +26,11 @@ Navega con las flechas **`↑` / `↓` + `Enter`** o usa las teclas directas **`
 
 ## Ejecución rápida
 
-1. Descomprime los archivos en una carpeta.
-2. Haz clic derecho sobre `Check-HardwareLimits.ps1` y selecciona **"Ejecutar con PowerShell"**.
+1. Extrae todos los archivos de `CheckHardwareLimits.zip` en una misma carpeta.
+2. Haz doble clic en **`Ejecutar-CheckHardwareLimits.bat`** (el lanzador ejecuta el script con `-ExecutionPolicy Bypass` para evitar el bloqueo de scripts descargados de Windows).
 
-Si Windows bloquea la ejecución de scripts locales:
+Alternativa manual desde PowerShell:
 
 ```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\Check-HardwareLimits.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Check-HardwareLimits.ps1
 ```
