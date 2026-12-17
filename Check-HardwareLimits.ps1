@@ -389,10 +389,58 @@ function Get-BootAudit {
     }
 }
 
+function Get-NvidiaBar1MB {
+    param([string]$GpuName = '')
+
+    $candidates = @()
+    $cmd = Get-Command -Name 'nvidia-smi.exe' -ErrorAction SilentlyContinue
+    if ($null -ne $cmd -and $cmd.Source) { $candidates += $cmd.Source }
+    $candidates += (Join-Path -Path $env:SystemRoot -ChildPath 'System32\nvidia-smi.exe')
+    $candidates += (Join-Path -Path $env:ProgramFiles -ChildPath 'NVIDIA Corporation\NVSMI\nvidia-smi.exe')
+
+    $exePath = $candidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+    if (-not $exePath) { return 0 }
+
+    try {
+        $raw = (& $exePath -q 2>$null) -join "`n"
+        if (-not $raw) { return 0 }
+
+        $sections = $raw -split '(?m)^GPU\s+[0-9a-fA-F:]+.*$'
+        $bestBar = 0
+        foreach ($sec in $sections) {
+            if ($GpuName -and $sec -match 'Product Name\s*:\s*(.+)') {
+                $prod = $Matches[1].Trim()
+                if ($prod -and ($GpuName -notmatch [regex]::Escape($prod)) -and ($prod -notmatch [regex]::Escape($GpuName))) {
+                    continue
+                }
+            }
+            if ($sec -match 'BAR1 Memory Usage[\s\S]*?Total\s*:\s*(\d+)\s*MiB') {
+                $val = [int]$Matches[1]
+                if ($val -gt $bestBar) { $bestBar = $val }
+            }
+        }
+
+        if ($bestBar -eq 0 -and $raw -match 'BAR1 Memory Usage[\s\S]*?Total\s*:\s*(\d+)\s*MiB') {
+            $bestBar = [int]$Matches[1]
+        }
+        return $bestBar
+    } catch {
+        return 0
+    }
+}
+
 function Get-GpuMaxPciBarMB {
-    param([string]$PnpDeviceId)
+    param(
+        [string]$PnpDeviceId,
+        [string]$GpuName = ''
+    )
 
     if ([string]::IsNullOrWhiteSpace($PnpDeviceId)) { return 0 }
+
+    if ($PnpDeviceId -match 'VEN_10DE') {
+        $nvBar = Get-NvidiaBar1MB -GpuName $GpuName
+        if ($nvBar -gt 0) { return $nvBar }
+    }
 
     $maxBytes = [decimal]0
     $escapedId = $PnpDeviceId.Replace('\', '\\').Replace("'", "\'")
@@ -442,8 +490,8 @@ function Get-GpuAudit {
 
     $candidates = @()
     foreach ($gpu in $physicalGpus) {
-        $barMB = Get-GpuMaxPciBarMB -PnpDeviceId $gpu.PNPDeviceID
         $gpuName = ([string]$gpu.Name).Trim()
+        $barMB = Get-GpuMaxPciBarMB -PnpDeviceId $gpu.PNPDeviceID -GpuName $gpuName
         $isIntegratedName = ($gpuName -match 'UHD Graphics|HD Graphics|Iris|Radeon\(TM\) Graphics|^AMD Radeon Graphics$')
         $isDiscreteVendor = ($gpu.PNPDeviceID -match 'VEN_10DE') -or
                             ($gpu.PNPDeviceID -match 'VEN_1002' -and $gpuName -match '\b(RX|R9|R7|R5|VII|Pro|Vega|XT|XTX|Fury|FirePro|Instinct)\b') -or
@@ -472,7 +520,8 @@ function Get-GpuAudit {
         }
     }
 
-    $hasReBar = ($primary.MaxPciBarMB -gt 256)
+    # Real Resizable BAR / SAM windows are >= 512 MB (avoids 256+32=288 MB combined MMIO false positives)
+    $hasReBar = ($primary.MaxPciBarMB -ge 512)
     $status = if ($primary.IsIntegrated -and -not $hasReBar) {
         'INFO'
     } elseif ($hasReBar) {
@@ -540,8 +589,10 @@ function Show-AuditReport {
         Write-StatusLine -Label 'Bloque VRAM PCI' -Value $barDetail -Status 'INFO'
     } elseif ($Audit.Gpu.HasReBar) {
         Write-StatusLine -Label 'Bloque VRAM PCI' -Value "$($Audit.Gpu.MaxPciBarMB) MB (ReBAR/SAM Activo)" -Status 'OPTIMO'
-    } else {
+    } elseif ($Audit.Gpu.MaxPciBarMB -le 256) {
         Write-StatusLine -Label 'Bloque VRAM PCI' -Value "$($Audit.Gpu.MaxPciBarMB) MB (Capado a 256 MB)" -Status 'LIMITADO'
+    } else {
+        Write-StatusLine -Label 'Bloque VRAM PCI' -Value "Sin ReBAR/SAM (Ventana $($Audit.Gpu.MaxPciBarMB) MB)" -Status 'LIMITADO'
     }
 
     # 3. CPU Y POTENCIA
@@ -738,11 +789,11 @@ function Invoke-OptionAfterBios {
     # 6. CPU en Vivo
     $beforeLive = if ($null -ne $before.Cpu.LiveMhz -and [int]$before.Cpu.LiveMhz -gt 0) { "$($before.Cpu.LiveMhz) MHz" } else { "$($before.Cpu.MaxClockMhz) MHz" }
     $afterLive = if ($after.Cpu.LiveMhz -gt 0) { "$($after.Cpu.LiveMhz) MHz" } else { "$($after.Cpu.MaxClockMhz) MHz" }
-    $cpuImproved = ($after.Cpu.LiveMhz -gt [int]$before.Cpu.MaxClockMhz) -and ($after.Cpu.LiveMhz -gt 0)
+    $cpuBaseImproved = ([int]$after.Cpu.MaxClockMhz -gt [int]$before.Cpu.MaxClockMhz)
     Show-ComparisonItem -Label 'CPU Frecuencia (En Vivo / Base)' `
                         -BeforeText "$beforeLive (Base: $($before.Cpu.MaxClockMhz) MHz)" `
                         -AfterText "$afterLive (Base: $($after.Cpu.MaxClockMhz) MHz)" `
-                        -Improved $false `
+                        -Improved $cpuBaseImproved `
                         -AfterStatus 'INFO'
 
     Write-SectionTitle 'RESUMEN FINAL'
@@ -765,15 +816,17 @@ function Invoke-OptionLiveMonitor {
     try {
         if ($isRaw) { [Console]::CursorVisible = $false }
         Clear-Host
+        $monitorTop = if ($isRaw) { [Console]::WindowTop } else { 0 }
 
         for ($iter = 0; $iter -lt $iterations; $iter++) {
             $liveCpu = Get-CpuLiveTelemetry -BaseMaxMhz $baseAudit.Cpu.MaxClockMhz
             $powerNow = Get-ActivePowerPlan
 
             try {
-                if ($isRaw) { [Console]::SetCursorPosition(0, 0) } else { Clear-Host }
+                if ($isRaw) { [Console]::SetCursorPosition(0, $monitorTop) } else { Clear-Host }
             } catch {
                 Clear-Host
+                $monitorTop = if ($isRaw) { [Console]::WindowTop } else { 0 }
             }
 
             Write-Host $BoxTop -ForegroundColor Cyan
@@ -911,24 +964,31 @@ function Show-InteractiveMenu {
     }
 }
 
-while ($true) {
-    $choice = Show-InteractiveMenu
-    switch ($choice) {
-        '1' {
-            Invoke-OptionBeforeBios
-            if ((Wait-PostAction) -eq 'EXIT') { return }
-        }
-        '2' {
-            Invoke-OptionAfterBios
-            if ((Wait-PostAction) -eq 'EXIT') { return }
-        }
-        '3' {
-            Invoke-OptionLiveMonitor
-        }
-        'Q' {
-            Clear-Host
-            return
+try {
+    while ($true) {
+        $choice = Show-InteractiveMenu
+        switch ($choice) {
+            '1' {
+                Invoke-OptionBeforeBios
+                if ((Wait-PostAction) -eq 'EXIT') { return }
+            }
+            '2' {
+                Invoke-OptionAfterBios
+                if ((Wait-PostAction) -eq 'EXIT') { return }
+            }
+            '3' {
+                Invoke-OptionLiveMonitor
+            }
+            'Q' {
+                Clear-Host
+                return
+            }
         }
     }
+} catch {
+    Write-Host ''
+    Write-Host "  [ERROR] $($_.Exception.Message)" -ForegroundColor Red
+    try { Read-Host '  Pulsa ENTER para cerrar' | Out-Null } catch {}
+    exit 1
 }
 #endregion
